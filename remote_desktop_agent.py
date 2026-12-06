@@ -44,6 +44,8 @@ def run_action(a):
         pyautogui.click(int(a["x"] * pyautogui.size().width), int(a["y"] * pyautogui.size().height), button=a.get("button", "left"))
     elif kind == "key":
         pyautogui.press(a["key"])
+    elif kind == "hotkey":
+        pyautogui.hotkey(*a["keys"])
     elif kind == "type":
         pyautogui.write(a["text"], interval=0.02)
     elif kind == "scroll":
