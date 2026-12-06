@@ -1,0 +1,45 @@
+<!doctype html><html lang="mr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes"><title>PC रिमोट</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:10px;background:#15171a;color:#eee}
+input{box-sizing:border-box;width:100%;padding:12px;font-size:16px;margin:6px 0}
+button{padding:12px;margin:3px;font-size:15px}
+#screen{width:100%;background:#000;min-height:120px;margin-top:6px}
+#log{white-space:pre-wrap;background:#222;padding:8px;max-height:35vh;overflow:auto}
+</style></head><body>
+<input id="token" placeholder="PC वरील pairing कोड" autocomplete="off">
+<input id="msg" placeholder="आदेश लिहा (बोलण्यासाठी कीबोर्डचा 🎤)">
+<button id="send">आदेश पाठवा</button><button id="yes">हो</button><button id="no">नाही</button>
+<div id="log"></div>
+<p><button id="view">स्क्रीन सुरू/बंद</button><label><input type="checkbox" id="right" style="width:auto"> right click</label></p>
+<img id="screen" alt="PC स्क्रीन">
+<div><button data-scroll="3">▲ scroll</button><button data-scroll="-3">▼ scroll</button>
+<button data-key="enter">Enter</button><button data-key="esc">Esc</button><button data-key="backspace">⌫</button><button data-key="tab">Tab</button>
+<button data-key="left">←</button><button data-key="up">↑</button><button data-key="down">↓</button><button data-key="right">→</button>
+<button data-key="copy">Copy</button><button data-key="paste">Paste</button><button data-key="undo">Undo</button></div>
+<input id="text" placeholder="PC च्या सक्रिय विंडोमध्ये टाईप करा"><button id="type">टाईप करा</button>
+<script>
+const $=id=>document.getElementById(id);
+try{$('token').value=localStorage.getItem('t')||''}catch(e){}
+function log(t){$('log').textContent+=t+'\n';$('log').scrollTop=1e9}
+async function post(url,body){
+  const t=$('token').value.trim();try{localStorage.setItem('t',t)}catch(e){}
+  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Token':t},body:JSON.stringify(body)});
+    const j=await r.json();if(!r.ok){log('❌ '+j.error);return null}return j}
+  catch(e){log('PC शी संपर्क नाही');return null}}
+async function cmd(m){if(!m)return;if(!confirm('PC वर हा AI आदेश पाठवायचा?\n\n'+m))return;log('➤ '+m);const j=await post('/cmd',{message:m,approved:true});if(j)log(j.reply)}
+$('send').onclick=()=>{cmd($('msg').value.trim());$('msg').value=''};
+$('msg').onkeydown=e=>{if(e.key==='Enter')$('send').click()};
+$('yes').onclick=()=>cmd('हो');$('no').onclick=()=>cmd('नाही');
+let live=false;
+async function frame(){if(!live)return;
+  if(!document.hidden){const j=await post('/screen',{approved:true});if(!j){live=false;return}$('screen').src='data:image/jpeg;base64,'+j.image}
+  setTimeout(frame,1500)}
+$('view').onclick=()=>{if(!live&&!confirm('PC ची स्क्रीन पाहण्यास परवानगी देता?'))return;live=!live;frame()};
+$('screen').onclick=e=>{const r=e.target.getBoundingClientRect();
+  confirm('PC वर माउस क्लिक करायचा?')&&post('/input',{kind:'tap',x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height,right:$('right').checked,approved:true})};
+document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{const name=b.dataset.key;if(confirm('PC वर '+name+' key दाबायची?'))post('/input',{kind:'key',name,approved:true})});
+document.querySelectorAll('[data-scroll]').forEach(b=>b.onclick=()=>{if(confirm('PC वर scroll करायचे?'))post('/input',{kind:'scroll',amount:+b.dataset.scroll,approved:true})});
+$('type').onclick=async()=>{if(await post('/input',{kind:'type',text:$('text').value}))$('text').value=''};
+</script></body></html>

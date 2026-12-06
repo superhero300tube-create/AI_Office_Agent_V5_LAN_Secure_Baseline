@@ -1,0 +1,40 @@
+<!doctype html><html lang="mr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>AI ऑफिस सहाय्यक</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:auto;padding:16px;background:#f5f5f2;color:#222}
+#log{background:#fff;border:1px solid #ccc;height:45vh;overflow:auto;padding:10px;white-space:pre-wrap}
+.me{color:#0b57d0;margin:8px 0}.bot{margin:8px 0}
+textarea,input[type=text]{width:100%;box-sizing:border-box;padding:10px;margin-top:8px;font-size:16px}
+button,select{padding:10px 14px;margin:8px 6px 0 0;font-size:16px}
+</style></head><body>
+<h2>AI ऑफिस सहाय्यक (InDesign + 20 एजंट)</h2>
+<div id="log"></div>
+<textarea id="news" rows="5" placeholder="बातमी इथे पेस्ट करा (पहिली ओळ = हेडलाईन)"></textarea>
+<p>फोटो: <input type="file" id="photo" accept=".jpg,.jpeg,.png,.tif,.tiff,.psd"></p>
+<input type="text" id="msg" placeholder="उदा: page 1 headline lav | google आजचे हवामान | type नमस्कार">
+<button id="send">पाठवा</button><button id="mic">🎤 बोला</button>
+<select id="lang"><option value="mr-IN">मराठी</option><option value="hi-IN">हिंदी</option><option value="en-IN">English</option></select>
+<label><input type="checkbox" id="voice" checked> आवाज उत्तर</label>
+<script>
+const $ = id => document.getElementById(id);
+function add(cls, text){const d=document.createElement('div');d.className=cls;d.textContent=text;$('log').appendChild(d);$('log').scrollTop=1e9;}
+function speak(text){if(!$('voice').checked||!window.speechSynthesis)return;speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text.replace(/[✅❌]/g,''));u.lang=$('lang').value;speechSynthesis.speak(u);}
+async function post(url, body){
+  try{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();const t=j.reply||j.error;add('bot',t);speak(t);}
+  catch(e){add('bot','सर्व्हरशी संपर्क झाला नाही.');}
+}
+let busy=false;
+async function send(){const m=$('msg').value.trim();if(!m||busy)return;busy=true;$('send').disabled=true;
+  add('me',m);$('msg').value='';await post('/chat',{message:m,news:$('news').value});busy=false;$('send').disabled=false;}
+$('send').onclick=send;
+$('msg').onkeydown=e=>{if(e.key==='Enter')send();};
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>post('/upload',{name:f.name,data:r.result.split(',')[1]});r.readAsDataURL(f);};
+$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){add('bot','या ब्राउझरमध्ये आवाज ओळख नाही. Chrome वापरून पहा.');return;}
+  const rec=new SR();rec.lang=$('lang').value;
+  rec.onresult=e=>{$('msg').value=e.results[0][0].transcript;add('bot','ऐकलेले तपासा आणि "पाठवा" दाबा.');};
+  rec.onerror=e=>add('bot','आवाज ओळख अयशस्वी: '+e.error);rec.start();};
+</script></body></html>
