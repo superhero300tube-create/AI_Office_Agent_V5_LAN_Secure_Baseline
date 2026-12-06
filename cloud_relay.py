@@ -191,7 +191,7 @@ async def remote_action(request: Request):
         raise HTTPException(409,"PC ने Remote Desktop session मंजूर केलेले नाही.")
     body = await request.json()
     kind = str(body.get("kind",""))
-    if kind not in {"move","click","key","type","scroll"}:
+    if kind not in {"move","click","key","hotkey","type","scroll"}:
         raise HTTPException(400,"Unsupported action")
     action = {"id":secrets.token_hex(8),"kind":kind}
     if kind in {"move","click"}:
@@ -213,6 +213,12 @@ async def remote_action(request: Request):
         if key not in {"enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","f5"}:
             raise HTTPException(400,"Key not allowed")
         action["key"] = key
+    elif kind == "hotkey":
+        keys = body.get("keys", [])
+        allowed = set("abcdefghijklmnopqrstuvwxyz0123456789") | {"ctrl","shift","alt","win","enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","insert","capslock","printscreen","pause","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12","-","=","[","]","\\",";",",",".","/"}
+        if not isinstance(keys, list) or not 1 <= len(keys) <= 6 or any(str(k).lower() not in allowed for k in keys):
+            raise HTTPException(400,"Invalid hotkey")
+        action["keys"] = [str(k).lower() for k in keys]
     elif kind == "type":
         value = str(body.get("text",""))
         if not value or len(value) > 200:
@@ -276,7 +282,7 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <section id="login"><h2>Owner login</h2><input id="user" autocomplete="username" placeholder="Username"><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><button onclick="login()">Sign in</button></section>
 <section id="app" hidden><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre>
 
-<section id="remote"><h2>Secure Remote Desktop</h2><p id="remoteStatus">Session बंद आहे.</p><button onclick="remoteStart()">PC Screen सुरू करा</button><button onclick="remoteStop()">Session बंद करा</button><div id="screenViewport" style="display:none;width:100%;height:65vh;overflow:auto;background:#080d16;border:1px solid #526078;touch-action:pan-x pan-y"><img id="screen" alt="PC screen" style="display:block;width:100%;height:auto;max-width:none;object-fit:fill;touch-action:manipulation;user-select:none"></div><div style="display:flex;gap:8px;align-items:center"><button type="button" onclick="changeZoom(-0.25)">− Zoom Out</button><span id="zoomLabel">100%</span><button type="button" onclick="changeZoom(0.25)">+ Zoom In</button><button type="button" onclick="resetZoom()">Reset</button></div><p class="muted">स्क्रीनवर जिथे बोट ठेवाल तिथे click होईल. खाली click mode निवडा.</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button onclick="remoteClick('left')">Left Click Mode</button><button onclick="remoteClick('right')">Right Click Mode</button><button onclick="remoteClick('middle')">Middle Click Mode</button><button onclick="remoteKey('enter')">Enter</button><button onclick="remoteKey('esc')">Esc</button><button onclick="remoteKey('tab')">Tab</button><button onclick="remoteScroll(3)">Scroll Up</button><button onclick="remoteScroll(-3)">Scroll Down</button></div><input id="remoteText" maxlength="200" placeholder="PC वर टाइप करण्यासाठी मजकूर"><button onclick="remoteType()">Type on PC</button><p class="muted">Remote session सुरू करताना PC वर एकदा YES द्या. Session सुरू असताना स्क्रीनवरील touch थेट निवडलेल्या click mode ने काम करेल.</p></section>
+<section id="remote"><h2>Secure Remote Desktop</h2><p id="remoteStatus">Session बंद आहे.</p><button onclick="remoteStart()">PC Screen सुरू करा</button><button onclick="remoteStop()">Session बंद करा</button><button onclick="saveScreenshot()">Screenshot</button><div id="screenViewport" style="display:none;width:100%;height:65vh;overflow:auto;background:#080d16;border:1px solid #526078;touch-action:pan-x pan-y"><img id="screen" alt="PC screen" style="display:block;width:100%;height:auto;max-width:none;object-fit:fill;touch-action:manipulation;user-select:none"></div><div style="display:flex;gap:8px;align-items:center"><button type="button" onclick="changeZoom(-0.25)">− Zoom Out</button><span id="zoomLabel">100%</span><button type="button" onclick="changeZoom(0.25)">+ Zoom In</button><button type="button" onclick="resetZoom()">Reset</button></div><p class="muted">स्क्रीनवर जिथे बोट ठेवाल तिथे click होईल. खाली click mode निवडा.</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button onclick="remoteClick('left')">Left Click Mode</button><button onclick="remoteClick('right')">Right Click Mode</button><button onclick="remoteClick('middle')">Middle Click Mode</button><button onclick="remoteKey('enter')">Enter</button><button onclick="remoteKey('esc')">Esc</button><button onclick="remoteKey('tab')">Tab</button><button onclick="remoteScroll(3)">Scroll Up</button><button onclick="remoteScroll(-3)">Scroll Down</button></div><input id="remoteText" maxlength="200" placeholder="PC वर टाइप करण्यासाठी मजकूर"><button onclick="remoteType()">Type on PC</button><h3>पूर्ण PC Keyboard</h3><p class="muted">Ctrl / Shift / Alt / Win निवडा; नंतर अक्षर किंवा shortcut key दाबा.</p><div id="modifierKeys" style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px"></div><div id="fullKeyboard" style="display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px"></div><div id="functionKeyboard" style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-top:6px"></div><div id="navigationKeyboard" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px"></div><div id="numpadKeyboard" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px"></div><p class="muted">Remote session सुरू करताना PC वर एकदा YES द्या. Session सुरू असताना स्क्रीनवरील touch थेट निवडलेल्या click mode ने काम करेल.</p></section>
 </section>
 
 <script>
@@ -293,12 +299,17 @@ async function remoteApi(path,body){const r=await fetch(path,{method:body!==unde
 async function remoteStart(){try{const d=await remoteApi("/api/remote/request",{});el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
 async function remoteStop(){try{const d=await remoteApi("/api/remote/stop",{});el("remoteStatus").textContent=d.message;el("screenViewport").style.display="none"}catch(e){alert(e.message)}}
 async function remoteSend(data){try{const d=await remoteApi("/api/remote/action",data);el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
-let remotePoint={x:0.5,y:0.5};let clickButton="left";let screenZoom=1;
+let remotePoint={x:0.5,y:0.5};let clickButton="left";let screenZoom=1;let modifiers=new Set();
 function applyZoom(){el("screen").style.width=(screenZoom*100)+"%";el("zoomLabel").textContent=Math.round(screenZoom*100)+"%"}
 function changeZoom(delta){screenZoom=Math.max(1,Math.min(3,screenZoom+delta));applyZoom()}
 function resetZoom(){screenZoom=1;applyZoom();el("screenViewport").scrollTo({left:0,top:0,behavior:"smooth"})}
 function remoteClick(button){clickButton=button;el("remoteStatus").textContent=button.toUpperCase()+" CLICK MODE निवडला. आता PC स्क्रीनवर touch करा."}
-function remoteKey(key){remoteSend({kind:"key",key})}
+function remoteKey(key){const keys=[...modifiers,key];remoteSend({kind:keys.length>1?"hotkey":"key",...(keys.length>1?{keys}:{key})});modifiers.clear();renderModifiers()}
+function toggleModifier(key){if(modifiers.has(key))modifiers.delete(key);else modifiers.add(key);renderModifiers()}
+function keyButton(label,key,container){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="width:100%;margin:0;padding:9px 2px;font-size:13px";b.onclick=()=>remoteKey(key);el(container).appendChild(b)}
+function renderModifiers(){el("modifierKeys").innerHTML="";["ctrl","shift","alt","win"].forEach(k=>{const b=document.createElement("button");b.textContent=k.toUpperCase()+(modifiers.has(k)?" ✓":"");b.style.background=modifiers.has(k)?"#f0b84b":"#6da9ff";b.onclick=()=>toggleModifier(k);el("modifierKeys").appendChild(b)})}
+function buildKeyboard(){renderModifiers();const rows=[["1","2","3","4","5","6","7","8","9","0"],["q","w","e","r","t","y","u","i","o","p"],["a","s","d","f","g","h","j","k","l","enter"],["shift","z","x","c","v","b","n","m","backspace","delete"],["tab","ctrl","alt","space","-","=","[","]","\\","esc"]];rows.flat().forEach(k=>keyButton(k.toUpperCase(),k,"fullKeyboard"));["f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12"].forEach(k=>keyButton(k.toUpperCase(),k,"functionKeyboard"));[["Ins","insert"],["Home","home"],["End","end"],["PgUp","pageup"],["PgDn","pagedown"],["↑","up"],["←","left"],["↓","down"],["→","right"],["Esc","esc"],["Tab","tab"],["Caps","capslock"],["PrtSc","printscreen"],["Pause","pause"]].forEach(x=>keyButton(x[0],x[1],"navigationKeyboard"));[["Num","numlock"],["/","/"],["*","*"],["-","-"],["7","7"],["8","8"],["9","9"],["+","+"],["4","4"],["5","5"],["6","6"],["1","1"],["2","2"],["3","3"],["Enter","enter"],["0","0"],[".","." ]].forEach(x=>keyButton(x[0],x[1],"numpadKeyboard"))}
+function saveScreenshot(){const img=el("screen");if(!img.src||!img.naturalWidth){alert("PC screen frame उपलब्ध नाही.");return}const a=document.createElement("a");a.href=img.src;a.download="PC-Screenshot-"+new Date().toISOString().replace(/[:.]/g,"-")+".jpg";a.click()}
 function remoteType(){const value=el("remoteText").value;if(value){remoteSend({kind:"type",text:value});el("remoteText").value=""}}
 function remoteScroll(amount){remoteSend({kind:"scroll",amount})}
 el("screen").addEventListener("click",e=>{
@@ -313,6 +324,7 @@ async function refreshRemote(){if(el("app").hidden)return;try{const d=await remo
 setInterval(refreshRemote,1800);
 
 async function logout(){try{await api("/api/logout",{})}catch(e){}location.reload()}
+buildKeyboard();
 if(TEST_MODE)refresh();
 setInterval(()=>{if(!el("app").hidden)refresh()},7000);
 </script></html>""".replace("__TEST_MODE__", "true" if PORTAL_TEST_MODE else "false")
