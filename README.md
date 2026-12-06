@@ -128,3 +128,31 @@ config.json मधील `styles` मध्ये InDesign मधील ना�
 
 ## V5 Internet Remote Portal स्थिती
 ही ZIP अद्याप LAN-only आहे. इंटरनेटवर वापरण्यासाठी स्वतंत्र HTTPS Cloud Relay, सुरक्षित browser login, device pairing/revocation, server-side approval queue आणि audit log जोडणे आवश्यक आहे. Render free service sleep होऊ शकते; त्यामुळे कायम live screen streaming ची हमी नाही. PC वर port forwarding करू नका.
+
+
+## Secure Remote Desktop (Internet V1)
+
+### काय मिळेल
+- मोबाईल browser मध्ये PC चा screen preview (साधारण 1–2 सेकंदांनी नवीन frame).
+- स्क्रीनवर pointer हलवणे आणि tap/click; right/middle click, scroll, निवडक keys आणि text typing.
+- Session सुरू करण्यासाठी PC terminal वर YES आवश्यक.
+- प्रत्येक click, key, type आणि scroll साठी PC terminal वर पुन्हा YES आवश्यक. Pointer movement मंजूर session मध्ये चालतो.
+- PC terminal बंद केल्यास agent थांबतो; मोबाईलमधील Stop Session बटण session बंद करते.
+
+### Render व Windows सेटअप
+1. GitHub वरील नवीन commit Render वर deploy होऊ द्या. Portal आता login मागतो; Render मधील \`OWNER_USERNAME\`, \`OWNER_PASSWORD\`, \`DEVICE_TOKEN\`, \`SESSION_SECRET\` सेट असणे आवश्यक. \`SESSION_SECRET\` किमान 32 characters असावा. जुने \`DEVICE_TOKEN\` बदलू नका; तोच Windows PC वर वापरा.
+2. Windows PC वर project ची नवीनतम ZIP/clone घ्या. Python 3.10+ असावा.
+3. Windows Environment Variables मध्ये \`CLOUD_RELAY_URL\` = \`https://ai-office-agent-v5-remote-portal.onrender.com\` आणि \`CLOUD_DEVICE_TOKEN\` = Render मधील \`DEVICE_TOKEN\` ची तीच value सेट करा. Secret chat मध्ये पाठवू नका.
+4. \`start_remote_desktop.bat\` चालवा. पहिल्यांदा आवश्यक Python packages install होतील.
+5. Terminal उघडे ठेवा. मोबाईलवर portal उघडा, Owner login करा, \`PC Screen सुरू करा\` दाबा. Windows terminal वर session साठी \`YES\` द्या.
+6. मोबाईलवर स्क्रीन tap करा किंवा text/key/scroll controls वापरा. प्रत्येक click/key/type/scroll आधी Windows terminal वर त्या कृतीला \`YES\` द्या.
+7. पूर्ण झाल्यावर \`Session बंद करा\` दाबा आणि Windows terminal बंद करा.
+
+### महत्त्वाच्या मर्यादा व सुरक्षा
+- हा पहिला low-bandwidth screen relay आहे; WebRTC नाही. Smooth 30/60 FPS video, audio, multi-monitor selection आणि drag-and-drop अद्याप नाहीत.
+- Render Free service sleep/restart झाल्यास stream/queue थांबू शकते; queue/frame memory मध्येच असते.
+- PC agent फक्त HTTPS relay ला outbound connection करतो. Router port forwarding किंवा Windows Firewall public inbound port उघडू नका.
+- Owner login password आणि device token कोणालाही देऊ नका. Shared/public device वरून logout करा.
+- Pointer movement मंजूर session दरम्यान परवानगीने चालतो; click, keyboard, typing आणि scroll साठी PC-side YES आवश्यक आहे.
+- संवेदनशील password/OTP टाइप करू नका. PC वर दिसणाऱ्या प्रत्येक स्क्रीनमध्ये गोपनीय माहिती असू शकते.
+- या आवृत्तीची प्रत्यक्ष Windows PC व मोबाईलवर end-to-end चाचणी करणे आवश्यक आहे.
