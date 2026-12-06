@@ -293,11 +293,13 @@ async function remoteApi(path,body){const r=await fetch(path,{method:body!==unde
 async function remoteStart(){try{const d=await remoteApi("/api/remote/request",{});el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
 async function remoteStop(){try{const d=await remoteApi("/api/remote/stop",{});el("remoteStatus").textContent=d.message;el("screen").style.display="none"}catch(e){alert(e.message)}}
 async function remoteSend(data){try{const d=await remoteApi("/api/remote/action",data);el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
-function remoteClick(button){remoteSend({kind:"click",x:0.5,y:0.5,button})}
+let remotePoint={x:0.5,y:0.5};let lastMove=0;
+function remoteClick(button){remoteSend({kind:"click",x:remotePoint.x,y:remotePoint.y,button})}
 function remoteKey(key){remoteSend({kind:"key",key})}
 function remoteType(){const value=el("remoteText").value;if(value){remoteSend({kind:"type",text:value});el("remoteText").value=""}}
 function remoteScroll(amount){remoteSend({kind:"scroll",amount})}
-el("screen").addEventListener("click",e=>{const r=e.currentTarget.getBoundingClientRect();remoteSend({kind:"click",button:"left",x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height})});
+el("screen").addEventListener("pointermove",e=>{const r=e.currentTarget.getBoundingClientRect();remotePoint={x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};if(Date.now()-lastMove>180){lastMove=Date.now();remoteSend({kind:"move",x:remotePoint.x,y:remotePoint.y})}});
+el("screen").addEventListener("click",e=>{const r=e.currentTarget.getBoundingClientRect();remotePoint={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};remoteSend({kind:"click",button:"left",x:remotePoint.x,y:remotePoint.y})});
 async function refreshRemote(){if(el("app").hidden)return;try{const d=await remoteApi("/api/remote/status");el("remoteStatus").textContent=d.active?"PC screen active · frame age "+(d.frame_age===null?"—":Math.round(d.frame_age)+"s"):(d.requested?"PC approval pending":"Session बंद आहे.");if(d.active){const r=await fetch("/api/remote/frame?ts="+Date.now());if(r.ok){const blob=await r.blob();const old=el("screen").dataset.url;if(old)URL.revokeObjectURL(old);const url=URL.createObjectURL(blob);el("screen").src=url;el("screen").dataset.url=url;el("screen").style.display="block"}}}catch(e){el("remoteStatus").textContent=e.message}}
 setInterval(refreshRemote,1800);
 
