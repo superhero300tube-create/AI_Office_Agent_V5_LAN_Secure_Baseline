@@ -141,10 +141,11 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <section id="app" hidden><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre><button onclick="logout()">Sign out</button></section>
 <script>
 let csrf="";
-async function api(path,body){let r=await fetch(path,{method:body?"POST":"GET",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:body?JSON.stringify(body):undefined});let d=await r.json();if(!r.ok)throw Error(d.detail||"Request failed");return d}
-async function login(){try{let r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:user.value,password:pass.value})});let d=await r.json();if(!r.ok)throw Error(d.detail);csrf=d.csrf;document.querySelector("#login").hidden=true;document.querySelector("#app").hidden=false;refresh()}catch(e){alert(e.message)}}
-async function send(){try{let d=await api("/api/command",{message:message.value});output.textContent="Request queued: "+d.job_id+"\n"+d.note;message.value=""}catch(e){alert(e.message)}}
-async function refresh(){try{let d=await api("/api/status");status.textContent=d.device_connected?"Windows PC connected":"Windows PC offline · Start start_cloud_agent.bat on your PC";if(d.last_result)output.textContent="Latest PC response:\n"+d.last_result.reply}catch(e){status.textContent=e.message}}
+const el=(id)=>document.getElementById(id);
+async function api(path,body){const r=await fetch(path,{method:body!==undefined?"POST":"GET",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:body!==undefined?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({detail:"Invalid server response"}));if(!r.ok)throw Error(d.detail||("HTTP "+r.status));return d}
+async function login(){const button=el("login").querySelector("button");button.disabled=true;try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:el("user").value,password:el("pass").value})});const d=await r.json().catch(()=>({detail:"Invalid server response"}));if(!r.ok)throw Error(d.detail||("HTTP "+r.status));csrf=d.csrf;el("login").hidden=true;el("app").hidden=false;await refresh()}catch(e){alert("Login failed: "+e.message)}finally{button.disabled=false}}
+async function send(){try{const text=el("message").value.trim();if(!text)throw Error("Please enter a request.");const d=await api("/api/command",{message:text});el("output").textContent="Request queued: "+d.job_id+"\n"+d.note;el("message").value=""}catch(e){alert("Send failed: "+e.message)}}
+async function refresh(){try{const d=await api("/api/status");el("status").textContent=d.device_connected?"Windows PC connected":"Windows PC offline · Start start_cloud_agent.bat on your PC";if(d.last_result)el("output").textContent="Latest PC response:\n"+d.last_result.reply}catch(e){el("status").textContent="Backend error: "+e.message}}
 async function logout(){try{await api("/api/logout",{})}catch(e){}location.reload()}
-setInterval(()=>{if(!document.querySelector("#app").hidden)refresh()},7000);
+setInterval(()=>{if(!el("app").hidden)refresh()},7000);
 </script></html>"""
