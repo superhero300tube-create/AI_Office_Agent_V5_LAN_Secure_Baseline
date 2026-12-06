@@ -7,7 +7,9 @@ import secrets
 import time
 from collections import defaultdict, deque
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+import base64
+import binascii
 
 app = FastAPI(title="AI Office Agent V5 Secure Relay")
 OWNER_USERNAME = os.getenv("OWNER_USERNAME", "owner")
@@ -15,12 +17,18 @@ OWNER_PASSWORD = os.getenv("OWNER_PASSWORD", "")
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "")
 # Temporary public portal mode for controlled testing. Keep False for normal use.
-PORTAL_TEST_MODE = True  # Temporary login-free testing; restore authentication after testing
+PORTAL_TEST_MODE = False  # Require owner login for remote desktop
 sessions = {}
 login_attempts = defaultdict(deque)
 jobs = deque(maxlen=100)
 results = deque(maxlen=100)
 device_last_seen = 0.0
+remote_requested = False
+remote_active = False
+remote_frame = b''
+remote_frame_time = 0.0
+remote_actions = deque(maxlen=100)
+remote_results = deque(maxlen=30)
 
 def ready():
     return bool(OWNER_PASSWORD and DEVICE_TOKEN and len(SESSION_SECRET) >= 32)
@@ -140,6 +148,122 @@ async def result(request: Request):
     check_device(request)
     body = await request.json()
     results.append({"id":str(body.get("id",""))[:40], "reply":str(body.get("reply",""))[:4000], "time":int(time.time())})
+    return {"ok":True}
+
+
+@app.get("/api/remote/status")
+async def remote_status(request: Request):
+    owner(request)
+    return {"requested":remote_requested,"active":remote_active,"frame_age":(time.time()-remote_frame_time) if remote_frame_time else None,"queued":len(remote_actions)}
+
+@app.post("/api/remote/request")
+async def remote_request(request: Request):
+    global remote_requested
+    raw, record = owner(request)
+    check_csrf(request, record)
+    if not remote_requested and not remote_active:
+        remote_requested = True
+        remote_actions.append({"id":secrets.token_hex(8),"kind":"start"})
+    return {"ok":True,"message":"PC वर YES दाबून screen session मंजूर करा."}
+
+@app.post("/api/remote/stop")
+async def remote_stop(request: Request):
+    global remote_requested, remote_active
+    raw, record = owner(request)
+    check_csrf(request, record)
+    remote_requested = False
+    remote_active = False
+    remote_actions.append({"id":secrets.token_hex(8),"kind":"stop"})
+    return {"ok":True,"message":"Remote session बंद करण्याची विनंती पाठवली."}
+
+@app.get("/api/remote/frame")
+async def remote_get_frame(request: Request):
+    owner(request)
+    if not remote_active or not remote_frame:
+        raise HTTPException(404,"Remote screen is not active")
+    return Response(content=remote_frame,media_type="image/jpeg",headers={"Cache-Control":"no-store"})
+
+@app.post("/api/remote/action")
+async def remote_action(request: Request):
+    raw, record = owner(request)
+    check_csrf(request, record)
+    if not remote_active:
+        raise HTTPException(409,"PC ने Remote Desktop session मंजूर केलेले नाही.")
+    body = await request.json()
+    kind = str(body.get("kind",""))
+    if kind not in {"click","key","type","scroll"}:
+        raise HTTPException(400,"Unsupported action")
+    action = {"id":secrets.token_hex(8),"kind":kind}
+    if kind == "click":
+        try:
+            x,y = float(body.get("x")),float(body.get("y"))
+        except (TypeError,ValueError):
+            raise HTTPException(400,"Invalid coordinates")
+        if not (0 <= x <= 1 and 0 <= y <= 1):
+            raise HTTPException(400,"Invalid coordinates")
+        button = str(body.get("button","left"))
+        if button not in {"left","right","middle"}:
+            raise HTTPException(400,"Invalid mouse button")
+        action.update({"x":x,"y":y,"button":button})
+    elif kind == "key":
+        key = str(body.get("key","")).lower()
+        if key not in {"enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","f5"}:
+            raise HTTPException(400,"Key not allowed")
+        action["key"] = key
+    elif kind == "type":
+        value = str(body.get("text",""))
+        if not value or len(value) > 200:
+            raise HTTPException(400,"Text must be 1-200 characters")
+        action["text"] = value
+    else:
+        amount = int(body.get("amount",0))
+        if amount not in {-5,-3,-1,1,3,5}:
+            raise HTTPException(400,"Invalid scroll amount")
+        action["amount"] = amount
+    if len(remote_actions) >= 90:
+        raise HTTPException(429,"Remote action queue is full")
+    remote_actions.append(action)
+    return {"ok":True,"id":action["id"],"message":"PC terminal वर YES मंजूर केल्यावरच कृती होईल."}
+
+@app.get("/agent/remote/poll")
+async def remote_agent_poll(request: Request):
+    check_device(request)
+    if remote_actions:
+        return {"action":remote_actions.popleft()}
+    return {"action":None}
+
+@app.post("/agent/remote/state")
+async def remote_agent_state(request: Request):
+    global remote_active, remote_requested
+    check_device(request)
+    body = await request.json()
+    remote_active = bool(body.get("active",False))
+    if not remote_active:
+        remote_requested = False
+    return {"ok":True,"active":remote_active}
+
+@app.post("/agent/remote/frame")
+async def remote_agent_frame(request: Request):
+    global remote_frame, remote_frame_time
+    check_device(request)
+    if not remote_active:
+        raise HTTPException(409,"Remote session is not active")
+    body = await request.json()
+    try:
+        frame = base64.b64decode(str(body.get("jpeg","")),validate=True)
+    except (binascii.Error,ValueError):
+        raise HTTPException(400,"Invalid image data")
+    if not frame.startswith(bytes([255,216])) or len(frame) > 2000000:
+        raise HTTPException(400,"JPEG must be valid and under 2 MB")
+    remote_frame = frame
+    remote_frame_time = time.time()
+    return {"ok":True}
+
+@app.post("/agent/remote/result")
+async def remote_agent_result(request: Request):
+    check_device(request)
+    body = await request.json()
+    remote_results.append({"id":str(body.get("id",""))[:40],"ok":bool(body.get("ok")),"message":str(body.get("message",""))[:300],"time":int(time.time())})
     return {"ok":True}
 
 HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Office Agent V5</title>
