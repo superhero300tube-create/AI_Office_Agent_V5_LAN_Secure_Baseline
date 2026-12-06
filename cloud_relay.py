@@ -271,9 +271,10 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <h1>AI Office Agent V5</h1><p class="muted">Secure remote request portal · PC approval required for every request</p>
 <section id="testNotice" hidden><strong>TEST MODE:</strong> Owner login is temporarily disabled. PC approval is still required for every request.</section>
 <section id="login"><h2>Owner login</h2><input id="user" autocomplete="username" placeholder="Username"><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><button onclick="login()">Sign in</button></section>
-<section id="app" hidden><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre></section>
+<section id="app" hidden><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre>
 
 <section id="remote"><h2>Secure Remote Desktop</h2><p id="remoteStatus">Session बंद आहे.</p><button onclick="remoteStart()">PC Screen सुरू करा</button><button onclick="remoteStop()">Session बंद करा</button><img id="screen" alt="PC screen" style="display:none;width:100%;max-height:65vh;object-fit:contain;background:#080d16;touch-action:manipulation"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button onclick="remoteClick('left')">Left Click</button><button onclick="remoteClick('right')">Right Click</button><button onclick="remoteClick('middle')">Middle Click</button><button onclick="remoteKey('enter')">Enter</button><button onclick="remoteKey('esc')">Esc</button><button onclick="remoteKey('tab')">Tab</button><button onclick="remoteScroll(3)">Scroll Up</button><button onclick="remoteScroll(-3)">Scroll Down</button></div><input id="remoteText" maxlength="200" placeholder="PC वर टाइप करण्यासाठी मजकूर"><button onclick="remoteType()">Type on PC</button><p class="muted">प्रत्येक कृतीपूर्वी PC terminal मध्ये YES दाबणे आवश्यक आहे. स्क्रीन सुरू करण्यासाठीही PC वर YES द्या.</p></section>
+</section>
 
 <script>
 let csrf="";
