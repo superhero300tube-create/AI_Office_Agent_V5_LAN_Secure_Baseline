@@ -191,20 +191,23 @@ async def remote_action(request: Request):
         raise HTTPException(409,"PC ने Remote Desktop session मंजूर केलेले नाही.")
     body = await request.json()
     kind = str(body.get("kind",""))
-    if kind not in {"click","key","type","scroll"}:
+    if kind not in {"move","click","key","type","scroll"}:
         raise HTTPException(400,"Unsupported action")
     action = {"id":secrets.token_hex(8),"kind":kind}
-    if kind == "click":
+    if kind in {"move","click"}:
         try:
             x,y = float(body.get("x")),float(body.get("y"))
         except (TypeError,ValueError):
             raise HTTPException(400,"Invalid coordinates")
         if not (0 <= x <= 1 and 0 <= y <= 1):
             raise HTTPException(400,"Invalid coordinates")
-        button = str(body.get("button","left"))
-        if button not in {"left","right","middle"}:
-            raise HTTPException(400,"Invalid mouse button")
-        action.update({"x":x,"y":y,"button":button})
+        if kind == "move":
+            action.update({"x":x,"y":y})
+        else:
+            button = str(body.get("button","left"))
+            if button not in {"left","right","middle"}:
+                raise HTTPException(400,"Invalid mouse button")
+            action.update({"x":x,"y":y,"button":button})
     elif kind == "key":
         key = str(body.get("key","")).lower()
         if key not in {"enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","f5"}:
