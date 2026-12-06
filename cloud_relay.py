@@ -15,7 +15,7 @@ OWNER_PASSWORD = os.getenv("OWNER_PASSWORD", "")
 DEVICE_TOKEN = os.getenv("DEVICE_TOKEN", "")
 SESSION_SECRET = os.getenv("SESSION_SECRET", "")
 # Temporary public portal mode for controlled testing. Keep False for normal use.
-PORTAL_TEST_MODE = os.getenv("PORTAL_TEST_MODE", "false").lower() in ("1", "true", "yes", "on")
+PORTAL_TEST_MODE = True  # Temporary login-free testing; restore authentication after testing
 sessions = {}
 login_attempts = defaultdict(deque)
 jobs = deque(maxlen=100)
@@ -147,7 +147,7 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <h1>AI Office Agent V5</h1><p class="muted">Secure remote request portal · PC approval required for every request</p>
 <section id="testNotice" hidden><strong>TEST MODE:</strong> Owner login is temporarily disabled. PC approval is still required for every request.</section>
 <section id="login" hidden><h2>Owner login</h2><input id="user" autocomplete="username" placeholder="Username"><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><button onclick="login()">Sign in</button></section>
-<section id="app"><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre><button onclick="logout()">Sign out</button></section>
+<section id="app"><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre></section>
 <script>
 let csrf="";
 const TEST_MODE = __TEST_MODE__;
