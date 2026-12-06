@@ -210,7 +210,7 @@ async def remote_action(request: Request):
             action.update({"x":x,"y":y,"button":button})
     elif kind == "key":
         key = str(body.get("key","")).lower()
-        allowed_keys = set("abcdefghijklmnopqrstuvwxyz0123456789") | {"enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","insert","capslock","printscreen","pause","numlock","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12","-","=","[","]","\\",";",",",".","/","+","*"}
+        allowed_keys = set("abcdefghijklmnopqrstuvwxyz0123456789") | {"ctrl","shift","alt","win","enter","esc","tab","backspace","delete","space","up","down","left","right","home","end","pageup","pagedown","insert","capslock","printscreen","pause","numlock","f1","f2","f3","f4","f5","f6","f7","f8","f9","f10","f11","f12","-","=","[","]","\\",";",",",".","/","+","*"}
         if key not in allowed_keys:
             raise HTTPException(400,"Key not allowed")
         action["key"] = key
