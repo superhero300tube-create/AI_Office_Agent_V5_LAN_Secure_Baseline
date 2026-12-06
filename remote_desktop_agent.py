@@ -71,9 +71,11 @@ def main():
                 active_event.clear()
                 call("/agent/remote/state", {"active":False})
                 print("Remote session stopped.")
+            elif active_event.is_set() and kind == "move":
+                run_action(a)
             elif active_event.is_set():
                 print("Mobile input action:", kind, a)
-                answer = input("Approve this exact action? Type YES: ").strip()
+                answer = input("Approve this exact click/key/type/scroll? Type YES: ").strip()
                 if answer == "YES":
                     try:
                         run_action(a)
