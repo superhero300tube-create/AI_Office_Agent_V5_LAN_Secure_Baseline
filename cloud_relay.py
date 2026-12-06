@@ -276,7 +276,7 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <section id="login"><h2>Owner login</h2><input id="user" autocomplete="username" placeholder="Username"><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><button onclick="login()">Sign in</button></section>
 <section id="app" hidden><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre>
 
-<section id="remote"><h2>Secure Remote Desktop</h2><p id="remoteStatus">Session बंद आहे.</p><button onclick="remoteStart()">PC Screen सुरू करा</button><button onclick="remoteStop()">Session बंद करा</button><img id="screen" alt="PC screen" style="display:none;width:100%;max-height:65vh;object-fit:contain;background:#080d16;touch-action:manipulation"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button onclick="remoteClick('left')">Left Click</button><button onclick="remoteClick('right')">Right Click</button><button onclick="remoteClick('middle')">Middle Click</button><button onclick="remoteKey('enter')">Enter</button><button onclick="remoteKey('esc')">Esc</button><button onclick="remoteKey('tab')">Tab</button><button onclick="remoteScroll(3)">Scroll Up</button><button onclick="remoteScroll(-3)">Scroll Down</button></div><input id="remoteText" maxlength="200" placeholder="PC वर टाइप करण्यासाठी मजकूर"><button onclick="remoteType()">Type on PC</button><p class="muted">प्रत्येक कृतीपूर्वी PC terminal मध्ये YES दाबणे आवश्यक आहे. स्क्रीन सुरू करण्यासाठीही PC वर YES द्या.</p></section>
+<section id="remote"><h2>Secure Remote Desktop</h2><p id="remoteStatus">Session बंद आहे.</p><button onclick="remoteStart()">PC Screen सुरू करा</button><button onclick="remoteStop()">Session बंद करा</button><img id="screen" alt="PC screen" style="display:none;width:100%;max-height:65vh;object-fit:contain;background:#080d16;touch-action:none;user-select:none"><p class="muted">स्क्रीनवर जिथे बोट ठेवाल तिथे click होईल. खाली click mode निवडा.</p><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button onclick="remoteClick('left')">Left Click Mode</button><button onclick="remoteClick('right')">Right Click Mode</button><button onclick="remoteClick('middle')">Middle Click Mode</button><button onclick="remoteKey('enter')">Enter</button><button onclick="remoteKey('esc')">Esc</button><button onclick="remoteKey('tab')">Tab</button><button onclick="remoteScroll(3)">Scroll Up</button><button onclick="remoteScroll(-3)">Scroll Down</button></div><input id="remoteText" maxlength="200" placeholder="PC वर टाइप करण्यासाठी मजकूर"><button onclick="remoteType()">Type on PC</button><p class="muted">Remote session सुरू करताना PC वर एकदा YES द्या. Session सुरू असताना स्क्रीनवरील touch थेट निवडलेल्या click mode ने काम करेल.</p></section>
 </section>
 
 <script>
@@ -293,13 +293,24 @@ async function remoteApi(path,body){const r=await fetch(path,{method:body!==unde
 async function remoteStart(){try{const d=await remoteApi("/api/remote/request",{});el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
 async function remoteStop(){try{const d=await remoteApi("/api/remote/stop",{});el("remoteStatus").textContent=d.message;el("screen").style.display="none"}catch(e){alert(e.message)}}
 async function remoteSend(data){try{const d=await remoteApi("/api/remote/action",data);el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
-let remotePoint={x:0.5,y:0.5};let lastMove=0;
-function remoteClick(button){remoteSend({kind:"click",x:remotePoint.x,y:remotePoint.y,button})}
+let remotePoint={x:0.5,y:0.5};let clickButton="left";
+function remoteClick(button){clickButton=button;el("remoteStatus").textContent=button.toUpperCase()+" CLICK MODE निवडला. आता PC स्क्रीनवर touch करा."}
 function remoteKey(key){remoteSend({kind:"key",key})}
 function remoteType(){const value=el("remoteText").value;if(value){remoteSend({kind:"type",text:value});el("remoteText").value=""}}
 function remoteScroll(amount){remoteSend({kind:"scroll",amount})}
-el("screen").addEventListener("pointermove",e=>{const r=e.currentTarget.getBoundingClientRect();remotePoint={x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};if(Date.now()-lastMove>180){lastMove=Date.now();remoteSend({kind:"move",x:remotePoint.x,y:remotePoint.y})}});
-el("screen").addEventListener("click",e=>{const r=e.currentTarget.getBoundingClientRect();remotePoint={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};remoteSend({kind:"click",button:"left",x:remotePoint.x,y:remotePoint.y})});
+el("screen").addEventListener("click",e=>{
+  e.preventDefault();
+  const img=e.currentTarget;
+  const r=img.getBoundingClientRect();
+  const nw=img.naturalWidth||r.width, nh=img.naturalHeight||r.height;
+  const scale=Math.min(r.width/nw,r.height/nh);
+  const shownW=nw*scale, shownH=nh*scale;
+  const offsetX=(r.width-shownW)/2, offsetY=(r.height-shownH)/2;
+  const px=e.clientX-r.left-offsetX, py=e.clientY-r.top-offsetY;
+  if(px<0||py<0||px>shownW||py>shownH)return;
+  remotePoint={x:px/shownW,y:py/shownH};
+  remoteSend({kind:"click",button:clickButton,x:remotePoint.x,y:remotePoint.y});
+});
 async function refreshRemote(){if(el("app").hidden)return;try{const d=await remoteApi("/api/remote/status");el("remoteStatus").textContent=d.active?"PC screen active · frame age "+(d.frame_age===null?"—":Math.round(d.frame_age)+"s"):(d.requested?"PC approval pending":"Session बंद आहे.");if(d.active){const r=await fetch("/api/remote/frame?ts="+Date.now());if(r.ok){const blob=await r.blob();const old=el("screen").dataset.url;if(old)URL.revokeObjectURL(old);const url=URL.createObjectURL(blob);el("screen").src=url;el("screen").dataset.url=url;el("screen").style.display="block"}}}catch(e){el("remoteStatus").textContent=e.message}}
 setInterval(refreshRemote,1800);
 
