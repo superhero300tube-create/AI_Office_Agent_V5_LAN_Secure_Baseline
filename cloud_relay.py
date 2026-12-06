@@ -270,8 +270,11 @@ HTML = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewp
 <style>body{font:16px system-ui;max-width:760px;margin:40px auto;padding:0 16px;background:#101827;color:#eef}section{background:#1d2a40;padding:20px;border-radius:14px;margin:14px 0}input,textarea,button{font:inherit;padding:12px;border-radius:8px;border:0;margin:6px 0;width:100%;box-sizing:border-box}button{background:#6da9ff;color:#081323;font-weight:700;cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}.muted{color:#b7c4d8}</style>
 <h1>AI Office Agent V5</h1><p class="muted">Secure remote request portal · PC approval required for every request</p>
 <section id="testNotice" hidden><strong>TEST MODE:</strong> Owner login is temporarily disabled. PC approval is still required for every request.</section>
-<section id="login" hidden><h2>Owner login</h2><input id="user" autocomplete="username" placeholder="Username"><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><button onclick="login()">Sign in</button></section>
-<section id="app"><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre></section>
+<section id="login"><h2>Owner login</h2><input id="user" autocomplete="username" placeholder="Username"><input id="pass" type="password" autocomplete="current-password" placeholder="Password"><button onclick="login()">Sign in</button></section>
+<section id="app" hidden><h2>Windows PC</h2><p id="status">Checking connection…</p><textarea id="message" rows="4" placeholder="Enter a request for your Windows PC agent"></textarea><button onclick="send()">Send request</button><pre id="output"></pre></section>
+
+<section id="remote"><h2>Secure Remote Desktop</h2><p id="remoteStatus">Session बंद आहे.</p><button onclick="remoteStart()">PC Screen सुरू करा</button><button onclick="remoteStop()">Session बंद करा</button><img id="screen" alt="PC screen" style="display:none;width:100%;max-height:65vh;object-fit:contain;background:#080d16;touch-action:manipulation"><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"><button onclick="remoteClick('left')">Left Click</button><button onclick="remoteClick('right')">Right Click</button><button onclick="remoteClick('middle')">Middle Click</button><button onclick="remoteKey('enter')">Enter</button><button onclick="remoteKey('esc')">Esc</button><button onclick="remoteKey('tab')">Tab</button><button onclick="remoteScroll(3)">Scroll Up</button><button onclick="remoteScroll(-3)">Scroll Down</button></div><input id="remoteText" maxlength="200" placeholder="PC वर टाइप करण्यासाठी मजकूर"><button onclick="remoteType()">Type on PC</button><p class="muted">प्रत्येक कृतीपूर्वी PC terminal मध्ये YES दाबणे आवश्यक आहे. स्क्रीन सुरू करण्यासाठीही PC वर YES द्या.</p></section>
+
 <script>
 let csrf="";
 const TEST_MODE = __TEST_MODE__;
@@ -281,6 +284,19 @@ async function api(path,body){const r=await fetch(path,{method:body!==undefined?
 async function login(){const button=el("login").querySelector("button");button.disabled=true;try{const r=await fetch("/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:el("user").value,password:el("pass").value})});const d=await r.json().catch(()=>({detail:"Invalid server response"}));if(!r.ok)throw Error(d.detail||("HTTP "+r.status));csrf=d.csrf;el("login").hidden=true;el("app").hidden=false;await refresh()}catch(e){alert("Login failed: "+e.message)}finally{button.disabled=false}}
 async function send(){try{const text=el("message").value.trim();if(!text)throw Error("Please enter a request.");const d=await api("/api/command",{message:text});el("output").textContent="Request queued: "+d.job_id+"\n"+d.note;el("message").value=""}catch(e){alert("Send failed: "+e.message)}}
 async function refresh(){try{const d=await api("/api/status");el("status").textContent=d.device_connected?"Windows PC connected":"Windows PC offline · Start start_cloud_agent.bat on your PC";if(d.last_result)el("output").textContent="Latest PC response:\n"+d.last_result.reply}catch(e){el("status").textContent="Backend error: "+e.message}}
+
+async function remoteApi(path,body){const r=await fetch(path,{method:body!==undefined?"POST":"GET",headers:{"Content-Type":"application/json","X-CSRF-Token":csrf},body:body!==undefined?JSON.stringify(body):undefined});const d=await r.json().catch(()=>({detail:"Server error"}));if(!r.ok)throw Error(d.detail||("HTTP "+r.status));return d}
+async function remoteStart(){try{const d=await remoteApi("/api/remote/request",{});el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
+async function remoteStop(){try{const d=await remoteApi("/api/remote/stop",{});el("remoteStatus").textContent=d.message;el("screen").style.display="none"}catch(e){alert(e.message)}}
+async function remoteSend(data){try{const d=await remoteApi("/api/remote/action",data);el("remoteStatus").textContent=d.message}catch(e){alert(e.message)}}
+function remoteClick(button){remoteSend({kind:"click",x:0.5,y:0.5,button})}
+function remoteKey(key){remoteSend({kind:"key",key})}
+function remoteType(){const value=el("remoteText").value;if(value){remoteSend({kind:"type",text:value});el("remoteText").value=""}}
+function remoteScroll(amount){remoteSend({kind:"scroll",amount})}
+el("screen").addEventListener("click",e=>{const r=e.currentTarget.getBoundingClientRect();remoteSend({kind:"click",button:"left",x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height})});
+async function refreshRemote(){if(el("app").hidden)return;try{const d=await remoteApi("/api/remote/status");el("remoteStatus").textContent=d.active?"PC screen active · frame age "+(d.frame_age===null?"—":Math.round(d.frame_age)+"s"):(d.requested?"PC approval pending":"Session बंद आहे.");if(d.active){const r=await fetch("/api/remote/frame?ts="+Date.now());if(r.ok){const blob=await r.blob();const old=el("screen").dataset.url;if(old)URL.revokeObjectURL(old);const url=URL.createObjectURL(blob);el("screen").src=url;el("screen").dataset.url=url;el("screen").style.display="block"}}}catch(e){el("remoteStatus").textContent=e.message}}
+setInterval(refreshRemote,1800);
+
 async function logout(){try{await api("/api/logout",{})}catch(e){}location.reload()}
 if(TEST_MODE)refresh();
 setInterval(()=>{if(!el("app").hidden)refresh()},7000);
