@@ -1,0 +1,34 @@
+{
+  "port": 8765,
+  "mock_mode": false,
+  "llm_provider": "ollama",
+  "llm_url": "http://127.0.0.1:11434/api/chat",
+  "llm_model": "",
+  "llm_api_key": "",
+  "font_family": "Mangal",
+  "headline_size": 48,
+  "body_size": 10,
+  "styles": {
+    "main_headline": "",
+    "sub_headline": "",
+    "body": ""
+  },
+  "corel_version": 16,
+  "search_folders": [
+    "~/Documents",
+    "~/Desktop"
+  ],
+  "apps": {
+    "notepad": "notepad.exe",
+    "calculator": "calc.exe",
+    "paint": "mspaint.exe",
+    "explorer": "explorer.exe",
+    "chrome": "chrome.exe",
+    "word": "winword.exe",
+    "excel": "excel.exe",
+    "powerpoint": "powerpnt.exe",
+    "indesign": "InDesign.exe",
+    "coreldraw": "CorelDRW.exe",
+    "whatsapp": "whatsapp:"
+  }
+}
